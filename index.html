@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline HTML Loader</title>
+    <style>
+        :root {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #ffffff;
+            --accent: #2563eb;
+            --accent-hover: #1d4ed8;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --error: #ef4444;
+            --success: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Шапка с инструментами */
+        header {
+            background-color: var(--bg-secondary);
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            flex-wrap: wrap;
+            z-index: 10;
+        }
+
+        .brand {
+            font-weight: 700;
+            font-size: 1.1rem;
+            color: var(--accent);
+            white-space: nowrap;
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-grow: 1;
+            justify-content: flex-end;
+        }
+
+        input#filename {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            min-width: 200px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input#filename:focus {
+            border-color: var(--accent);
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn-load { background-color: var(--accent); color: white; }
+        .btn-load:hover { background-color: var(--accent-hover); }
+
+        .btn-download { background-color: #e2e8f0; color: #475569; }
+        .btn-download:hover { background-color: #cbd5e1; }
+
+        .btn-clear { background-color: #fee2e2; color: #b91c1c; }
+        .btn-clear:hover { background-color: #fecaca; }
+
+        #status-msg {
+            font-size: 0.8rem;
+            min-width: 120px;
+            text-align: right;
+            font-weight: 500;
+        }
+
+        /* Основная рабочая область */
+        main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            background-color: var(--bg-primary);
+        }
+
+        .panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            min-width: 0; /* предотвращает переполнение flex-элемента */
+        }
+
+        .panel-header {
+            margin-bottom: 8px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* Редактор */
+        #editor {
+            flex: 1;
+            width: 100%;
+            height: 100%;
+            font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            padding: 15px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background-color: #ffffff;
+            color: #1e293b;
+            resize: none;
+            outline: none;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        #editor:focus {
+            border-color: var(--accent);
+        }
+
+        /* Превью */
+        .preview-wrapper {
+            flex: 1;
+            background-color: white;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            display: flex;
+        }
+
+        #preview {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background-color: white;
+        }
+
+        /* Адаптивность для мобильных устройств */
+        @media (max-width: 850px) {
+            main { flex-direction: column; }
+            header { flex-direction: column; align-items: stretch; }
+            .controls { flex-direction: column; align-items: stretch; }
+            input#filename { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">Offline HTML Loader</div>
+        <div class="controls">
+            <input type="text" id="filename" placeholder="Имя файла: index.html" spellcheck="false">
+            <div class="btn-group">
+                <button class="btn-load" onclick="handleLoad()" title="Ctrl + Enter">Загрузить</button>
+                <button class="btn-download" onclick="handleDownload()" title="Ctrl + S">Скачать</button>
+                <button class="btn-clear" onclick="handleClear()">Очистить</button>
+            </div>
+            <div id="status-msg"></div>
+        </div>
+    </header>
+
+    <main>
+        <div class="panel">
+            <div class="panel-header">
+                <span>Редактор кода</span>
+                <span style="font-weight: normal;">Ctrl+Enter для запуска</span>
+            </div>
+            <textarea id="editor" spellcheck="false" placeholder="Начните писать HTML код здесь..."></textarea>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">Результат</div>
+            <div class="preview-wrapper">
+                <iframe id="preview"></iframe>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const editor = document.getElementById('editor');
+        const filenameInput = document.getElementById('filename');
+        const previewFrame = document.getElementById('preview');
+        const statusMsg = document.getElementById('status-msg');
+
+        // Инициализация данных при загрузке
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedCode = localStorage.getItem('ohl_last_code');
+            const savedName = localStorage.getItem('ohl_last_name');
+
+            if (savedCode) {
+                editor.value = savedCode;
+                // Автоматически загружаем сохраненный код в превью
+                handleLoad(false); 
+            }
+            if (savedName) {
+                filenameInput.value = savedName;
+            }
+        });
+
+        // Сохранение в LocalStorage при каждом изменении
+        function saveProgress() {
+            localStorage.setItem('ohl_last_code', editor.value);
+            localStorage.setItem('ohl_last_name', filenameInput.value);
+        }
+
+        editor.addEventListener('input', saveProgress);
+        filenameInput.addEventListener('input', saveProgress);
+
+        // Функция вывода статуса
+        function setStatus(text, type = 'success') {
+            statusMsg.textContent = text;
+            statusMsg.style.color = type === 'error' ? 'var(--error)' : 'var(--success)';
+            setTimeout(() => {
+                statusMsg.textContent = '';
+            }, 3000);
+        }
+
+        // Логика кнопки "Загрузить"
+        function handleLoad(showStatus = true) {
+            const code = editor.value;
+            // Используем srcdoc для загрузки контента в iframe
+            previewFrame.srcdoc = code;
+            if (showStatus) {
+                setStatus('Обновлено');
+            }
+        }
+
+        // Логика кнопки "Скачать"
+        function handleDownload() {
+            const code = editor.value;
+
+            if (!code.trim()) {
+                alert('Ошибка: Нельзя скачать пустой файл.');
+                return;
+            }
+
+            let name = filenameInput.value.trim() || 'index.html';
+            if (!name.toLowerCase().endsWith('.html')) {
+                name += '.html';
+            }
+
+            try {
+                const blob = new Blob([code], { type: 'text/html' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                
+                a.href = url;
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                
+                // Очистка
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    window.URL.revokeObjectURL(url);
+                }, 0);
+
+                setStatus('Скачивание...');
+            } catch (err) {
+                setStatus('Ошибка при скачивании', 'error');
+                console.error(err);
+            }
+        }
+
+        // Логика кнопки "Очистить"
+        function handleClear() {
+            if (confirm('Вы уверены, что хотите очистить редактор и сбросить настройки?')) {
+                editor.value = '';
+                filenameInput.value = '';
+                previewFrame.srcdoc = '';
+                localStorage.removeItem('ohl_last_code');
+                localStorage.removeItem('ohl_last_name');
+                setStatus('Очищено');
+            }
+        }
+
+        // Обработка горячих клавиш
+        document.addEventListener('keydown', (e) => {
+            // Ctrl + Enter (Загрузить)
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                handleLoad();
+            }
+
+            // Ctrl + S (Скачать)
+            if (e.ctrlKey && e.key === 's') {
+                e.preventDefault();
+                handleDownload();
+            }
+        });
+
+        // Блокировка стандартного контекстного меню на кнопках (опционально)
+        // для предотвращения случайных действий
+    </script>
+</body>
+</html>
